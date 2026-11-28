@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://myphoto-navy.vercel.app"),
@@ -19,3 +20,15 @@ export const metadata: Metadata = {
     description: "Jepret photostrip estetik langsung dari browser, tanpa login.",
   },
 };
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="id">
+      <body className="antialiased">{children}</body>
+    </html>
+  );
+}
