@@ -131,6 +131,128 @@ function drawSprockets(ctx: Ctx, h: number, color: string): void {
   ctx.restore();
 }
 
+const BARCODE_WEIGHTS = [2, 1, 3, 1, 1, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 1, 1, 3, 1, 2, 1, 2];
+
+function drawBarcode(ctx: Ctx, x: number, y: number, w: number, h: number, color: string): void {
+  const totalUnits = BARCODE_WEIGHTS.reduce((a, b) => a + b, 0);
+  const unit = w / totalUnits;
+  let pen = x;
+  ctx.save();
+  ctx.fillStyle = color;
+  BARCODE_WEIGHTS.forEach((weight, i) => {
+    if (i % 2 === 0) ctx.fillRect(pen, y, weight * unit, h);
+    pen += weight * unit;
+  });
+  ctx.restore();
+}
+
+function drawStampFrame(ctx: Ctx, x: number, y: number, w: number, h: number, fill: string): void {
+  const dpr = 2;
+  const r = 5.5;
+  const step = 16;
+  const off = document.createElement('canvas');
+  off.width = Math.ceil(w * dpr);
+  off.height = Math.ceil(h * dpr);
+  const octx = off.getContext('2d');
+  if (!octx) return;
+
+  octx.scale(dpr, dpr);
+  octx.fillStyle = fill;
+  octx.fillRect(0, 0, w, h);
+
+  // Lubang gerigi perangko transparan di keempat sisi
+  octx.globalCompositeOperation = 'destination-out';
+  const countX = Math.max(2, Math.round(w / step));
+  const stepX = w / countX;
+  for (let i = 0; i <= countX; i += 1) {
+    octx.beginPath();
+    octx.arc(i * stepX, 0, r, 0, Math.PI * 2);
+    octx.arc(i * stepX, h, r, 0, Math.PI * 2);
+    octx.fill();
+  }
+  const countY = Math.max(2, Math.round(h / step));
+  const stepY = h / countY;
+  for (let i = 1; i < countY; i += 1) {
+    octx.beginPath();
+    octx.arc(0, i * stepY, r, 0, Math.PI * 2);
+    octx.arc(w, i * stepY, r, 0, Math.PI * 2);
+    octx.fill();
+  }
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.28)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 4;
+  ctx.drawImage(off, x, y, w, h);
+  ctx.restore();
+}
+
+function drawGingham(ctx: Ctx, w: number, h: number): void {
+  const size = 44;
+  const diag = Math.hypot(w, h);
+  ctx.save();
+  ctx.fillStyle = '#FFF7FA';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(Math.PI / 4);
+
+  ctx.fillStyle = 'rgba(255, 194, 218, 0.55)';
+  for (let x = -diag; x < diag; x += size * 2) {
+    ctx.fillRect(x, -diag, size, diag * 2);
+  }
+  ctx.fillStyle = 'rgba(182, 216, 255, 0.52)';
+  for (let y = -diag; y < diag; y += size * 2) {
+    ctx.fillRect(-diag, y, diag * 2, size);
+  }
+  ctx.restore();
+}
+
+function drawPolkaDots(ctx: Ctx, w: number, h: number, spacing: number, radius: number, color: string): void {
+  ctx.save();
+  ctx.fillStyle = color;
+  let row = 0;
+  for (let y = spacing / 2; y < h + spacing; y += spacing) {
+    const offset = row % 2 === 0 ? 0 : spacing / 2;
+    for (let x = offset; x < w + spacing; x += spacing) {
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    row += 1;
+  }
+  ctx.restore();
+}
+
+function drawLaceEdges(ctx: Ctx, w: number, h: number, color: string): void {
+  const r = 13;
+  const step = 22;
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.lineWidth = 1.5;
+
+  // Sisi kiri & kanan strip
+  for (let y = 10; y < h; y += step) {
+    // Kiri
+    ctx.beginPath();
+    ctx.arc(6, y, r, -Math.PI / 2, Math.PI / 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(10, y, 3, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Kanan
+    ctx.beginPath();
+    ctx.arc(w - 6, y, r, Math.PI / 2, (Math.PI * 3) / 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(w - 10, y, 3, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /** Teks dengan letter-spacing manual (kompatibel di semua browser). */
 function drawSpaced(
   ctx: Ctx,
@@ -204,207 +326,197 @@ interface FrameTheme {
   storyInk: string;
   radius: number;
   sprockets?: boolean;
+  stampBorder?: boolean;
   paint: (ctx: Ctx, w: number, h: number) => void;
+  paintOverlay?: (ctx: Ctx, w: number, h: number, n: number) => void;
   paintStory: (ctx: Ctx, w: number, h: number) => void;
 }
 
 const THEMES: FrameTheme[] = [
   {
-    id: 'cloud-cream',
-    name: 'Cloud Cream',
-    note: 'Off-white bersih',
-    swatch: '#F7F3EC',
-    ink: '#1E1C1A',
-    muted: 'rgba(30,28,26,0.62)',
-    line: 'rgba(30,28,26,0.18)',
-    accent: '#B5432B',
-    storyInk: '#1E1C1A',
-    radius: 14,
+    id: 'burgundy-stamp',
+    name: 'Burgundy Stamp',
+    note: 'Marun + tepi perangko',
+    swatch: 'linear-gradient(135deg,#661822,#380B11)',
+    ink: '#FBF4EE',
+    muted: 'rgba(251,244,238,0.68)',
+    line: 'rgba(251,244,238,0.22)',
+    accent: '#FF9BAE',
+    storyInk: '#FBF4EE',
+    radius: 2,
+    stampBorder: true,
     paint: (ctx, w, h) => {
-      fillLinear(ctx, w, h, [[0, '#FBF8F2'], [1, '#F2ECE0']], 0, 0, 0, h);
+      fillLinear(ctx, w, h, [[0, '#5A141D'], [1, '#3B0B12']], 0, 0, 0, h);
     },
-    paintStory: (ctx, w, h) => {
-      fillLinear(ctx, w, h, [[0, '#F4EDE0'], [1, '#EADFCF']], 0, 0, 0, h);
-      blob(ctx, w * 0.9, h * 0.12, 560, [196, 83, 58], 0.28);
-      blob(ctx, w * 0.05, h * 0.88, 640, [43, 75, 255], 0.14);
-      blob(ctx, w * 0.5, h * 0.5, 700, [255, 255, 255], 0.45);
-    },
-  },
-  {
-    id: 'midnight-noir',
-    name: 'Midnight Noir',
-    note: 'Hitam editorial',
-    swatch: '#141312',
-    ink: '#F3EEE5',
-    muted: 'rgba(243,238,229,0.62)',
-    line: 'rgba(243,238,229,0.22)',
-    accent: '#E0735A',
-    storyInk: '#F3EEE5',
-    radius: 14,
-    paint: (ctx, w, h) => {
-      fillLinear(ctx, w, h, [[0, '#171615'], [1, '#0A0A0A']], 0, 0, 0, h);
-    },
-    paintStory: (ctx, w, h) => {
-      fillLinear(ctx, w, h, [[0, '#141312'], [1, '#080808']], 0, 0, 0, h);
-      blob(ctx, w * 0.9, h * 0.9, 760, [196, 83, 58], 0.38);
-      blob(ctx, w * 0.1, h * 0.1, 680, [43, 75, 255], 0.28);
-    },
-  },
-  {
-    id: 'coquette-blush',
-    name: 'Coquette Blush',
-    note: 'Gradasi pink lembut',
-    swatch: 'linear-gradient(135deg,#FFE6EC,#FFC6D8)',
-    ink: '#5C2A3B',
-    muted: 'rgba(92,42,59,0.66)',
-    line: 'rgba(92,42,59,0.22)',
-    accent: '#D6456F',
-    storyInk: '#5C2A3B',
-    radius: 20,
-    paint: (ctx, w, h) => {
-      fillLinear(ctx, w, h, [[0, '#FFE6EC'], [0.55, '#FFCFDD'], [1, '#FFE9F0']], 0, 0, w, h);
-    },
-    paintStory: (ctx, w, h) => {
-      fillLinear(ctx, w, h, [[0, '#FFD6E3'], [1, '#FFEEF3']], 0, 0, 0, h);
-      blob(ctx, w * 0.15, h * 0.2, 560, [255, 150, 185], 0.5);
-      blob(ctx, w * 0.9, h * 0.65, 640, [231, 207, 255], 0.55);
-      blob(ctx, w * 0.3, h * 0.95, 600, [255, 255, 255], 0.6);
-    },
-  },
-  {
-    id: 'matcha-oat',
-    name: 'Matcha Oat',
-    note: 'Hijau sage pastel',
-    swatch: 'linear-gradient(135deg,#E4EBD8,#C3D3B0)',
-    ink: '#2E3A27',
-    muted: 'rgba(46,58,39,0.66)',
-    line: 'rgba(46,58,39,0.22)',
-    accent: '#B5432B',
-    storyInk: '#2E3A27',
-    radius: 18,
-    paint: (ctx, w, h) => {
-      fillLinear(ctx, w, h, [[0, '#E4EBD8'], [1, '#C8D6B7']], 0, 0, w, h);
-    },
-    paintStory: (ctx, w, h) => {
-      fillLinear(ctx, w, h, [[0, '#E6E2CF'], [1, '#CBD8BA']], 0, 0, 0, h);
-      blob(ctx, w * 0.85, h * 0.15, 620, [168, 190, 145], 0.6);
-      blob(ctx, w * 0.1, h * 0.8, 640, [255, 250, 235], 0.7);
-      blob(ctx, w * 0.7, h * 0.95, 500, [255, 230, 160], 0.3);
-    },
-  },
-  {
-    id: 'cyber-silver',
-    name: 'Cyber Silver',
-    note: 'Metalik Y2K',
-    swatch: 'linear-gradient(135deg,#F4F6FA,#9EA8B8 45%,#F9FBFF 60%,#B7BFCC)',
-    ink: '#1A1E26',
-    muted: 'rgba(26,30,38,0.66)',
-    line: 'rgba(26,30,38,0.3)',
-    accent: '#2B4BFF',
-    storyInk: '#E8EDF5',
-    radius: 10,
-    paint: (ctx, w, h) => {
-      fillLinear(
-        ctx,
-        w,
-        h,
-        [[0, '#F4F6FA'], [0.18, '#C5CBD6'], [0.36, '#F9FBFF'], [0.55, '#9EA8B8'], [0.75, '#E3E8F0'], [1, '#B7BFCC']],
-        0,
-        0,
-        w,
-        h,
-      );
-    },
-    paintStory: (ctx, w, h) => {
-      fillLinear(ctx, w, h, [[0, '#12161F'], [0.5, '#2A3242'], [1, '#10131A']], 0, 0, 0, h);
-      blob(ctx, w * 0.2, h * 0.15, 640, [190, 205, 235], 0.3);
-      blob(ctx, w * 0.85, h * 0.75, 700, [150, 170, 215], 0.28);
+    paintOverlay: (ctx, w) => {
       ctx.save();
-      ctx.translate(w / 2, h / 2);
-      ctx.rotate(-0.6);
-      const g = ctx.createLinearGradient(-w, 0, w, 0);
-      g.addColorStop(0, 'rgba(255,255,255,0)');
-      g.addColorStop(0.5, 'rgba(235,242,255,0.22)');
-      g.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(-w * 1.5, -h * 0.15, w * 3, h * 0.3);
+      ctx.fillStyle = 'rgba(251,244,238,0.88)';
+      ctx.font = `italic 400 22px ${SERIF_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Memories', w / 2, 18);
       ctx.restore();
     },
-  },
-  {
-    id: 'cobalt-pop',
-    name: 'Cobalt Pop',
-    note: 'Biru elektrik',
-    swatch: 'linear-gradient(135deg,#3556FF,#1B33D8)',
-    ink: '#FFFFFF',
-    muted: 'rgba(255,255,255,0.78)',
-    line: 'rgba(255,255,255,0.4)',
-    accent: '#FF8A6B',
-    storyInk: '#FFFFFF',
-    radius: 16,
-    paint: (ctx, w, h) => {
-      fillLinear(ctx, w, h, [[0, '#3556FF'], [1, '#1B33D8']], 0, 0, w, h);
-    },
     paintStory: (ctx, w, h) => {
-      fillLinear(ctx, w, h, [[0, '#2F50FF'], [1, '#1A2FD0']], 0, 0, 0, h);
-      blob(ctx, w * 0.2, h * 0.12, 600, [120, 145, 255], 0.7);
-      blob(ctx, w * 0.9, h * 0.85, 700, [255, 138, 107], 0.35);
-      blob(ctx, w * 0.5, h * 0.5, 800, [255, 255, 255], 0.08);
+      fillLinear(ctx, w, h, [[0, '#4E1119'], [1, '#27070C']], 0, 0, 0, h);
+      blob(ctx, w * 0.85, h * 0.15, 620, [220, 110, 130], 0.25);
+      blob(ctx, w * 0.15, h * 0.85, 680, [255, 220, 190], 0.15);
     },
   },
   {
-    id: 'aesthetic-grid',
-    name: 'Aesthetic Grid',
-    note: 'Kertas kotak-kotak',
-    swatch:
-      'linear-gradient(rgba(30,28,26,.14) 1px, transparent 1px) 0 0/8px 8px, linear-gradient(90deg, rgba(30,28,26,.14) 1px, transparent 1px) 0 0/8px 8px, #FBF9F3',
-    ink: '#1E1C1A',
-    muted: 'rgba(30,28,26,0.62)',
-    line: 'rgba(30,28,26,0.2)',
-    accent: '#B5432B',
-    storyInk: '#1E1C1A',
+    id: 'memory-ticket',
+    name: 'Memory Ticket',
+    note: 'Tiket bioskop + barcode',
+    swatch: 'linear-gradient(to bottom,#8E1D24 0 28%,#141312 28% 72%,#8E1D24 72% 100%)',
+    ink: '#F7EFE6',
+    muted: 'rgba(247,239,230,0.68)',
+    line: 'rgba(247,239,230,0.3)',
+    accent: '#E2504C',
+    storyInk: '#F7EFE6',
     radius: 4,
     paint: (ctx, w, h) => {
-      ctx.fillStyle = '#FBF9F3';
+      ctx.fillStyle = '#121110';
       ctx.fillRect(0, 0, w, h);
-      drawGrid(ctx, w, h, 24, 'rgba(30,28,26,0.07)');
+      // Pita merah marun di kepala & dasar tiket
+      ctx.fillStyle = '#7E1922';
+      ctx.fillRect(0, 0, w, 28);
+      ctx.fillRect(0, h - 18, w, 18);
+    },
+    paintOverlay: (ctx, w, h, n) => {
+      const footerTop = PAD + n * PHOTO_H + (n - 1) * GAP + FOOTER_GAP;
+      ctx.save();
+      // Header ADMIT ONE
+      ctx.fillStyle = '#F7EFE6';
+      ctx.font = `600 11px ${MONO_STACK}`;
+      ctx.textBaseline = 'middle';
+      drawSpaced(ctx, '★  ADMIT ONE  •  MEMORY TICKET  ★', w / 2, 15, 2.2, 'center');
+
+      // Garis sobekan tiket + lekukan samping
+      ctx.setLineDash([7, 6]);
+      ctx.strokeStyle = 'rgba(247,239,230,0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(22, footerTop);
+      ctx.lineTo(w - 22, footerTop);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#EAE3D7';
+      ctx.beginPath();
+      ctx.arc(0, footerTop, 14, -Math.PI / 2, Math.PI / 2);
+      ctx.arc(w, footerTop, 14, Math.PI / 2, (Math.PI * 3) / 2);
+      ctx.fill();
+
+      // Barcode kecil di pojok kanan atas footer
+      drawBarcode(ctx, w - PAD - 78, footerTop + 14, 78, 16, 'rgba(247,239,230,0.75)');
+      ctx.restore();
     },
     paintStory: (ctx, w, h) => {
-      ctx.fillStyle = '#F6F2E8';
-      ctx.fillRect(0, 0, w, h);
-      drawGrid(ctx, w, h, 54, 'rgba(30,28,26,0.07)');
-      blob(ctx, w * 0.9, h * 0.1, 520, [196, 83, 58], 0.16);
-      blob(ctx, w * 0.1, h * 0.9, 560, [43, 75, 255], 0.1);
+      fillLinear(ctx, w, h, [[0, '#1B1112'], [1, '#0C0A0A']], 0, 0, 0, h);
+      blob(ctx, w * 0.2, h * 0.15, 650, [142, 29, 36], 0.45);
+      blob(ctx, w * 0.85, h * 0.85, 680, [181, 67, 43], 0.3);
     },
   },
   {
-    id: 'cinema-35mm',
-    name: '35mm Cinema',
-    note: 'Matte + sproket film',
+    id: 'pastel-gingham',
+    name: 'Pastel Gingham',
+    note: 'Kotak pink & biru Y2K',
     swatch:
-      'repeating-linear-gradient(to bottom, rgba(237,231,220,.9) 0 5px, transparent 5px 10px) left 4px top 0 / 4px 100% no-repeat, repeating-linear-gradient(to bottom, rgba(237,231,220,.9) 0 5px, transparent 5px 10px) right 4px top 0 / 4px 100% no-repeat, #161514',
-    ink: '#EDE7DC',
-    muted: 'rgba(237,231,220,0.62)',
-    line: 'rgba(237,231,220,0.2)',
-    accent: '#F29A3C',
-    storyInk: '#EDE7DC',
-    radius: 2,
-    sprockets: true,
+      'repeating-linear-gradient(45deg, rgba(255,194,218,.7) 0 8px, transparent 8px 16px), repeating-linear-gradient(-45deg, rgba(182,216,255,.7) 0 8px, transparent 8px 16px), #FFF7FA',
+    ink: '#3C3252',
+    muted: 'rgba(60,50,82,0.68)',
+    line: 'rgba(60,50,82,0.22)',
+    accent: '#E65C94',
+    storyInk: '#3C3252',
+    radius: 14,
     paint: (ctx, w, h) => {
-      fillLinear(ctx, w, h, [[0, '#1A1917'], [1, '#121110']], 0, 0, 0, h);
+      drawGingham(ctx, w, h);
+    },
+    paintOverlay: (ctx, _w, _h, n) => {
+      ctx.save();
+      ctx.lineWidth = 5;
+      for (let i = 0; i < n; i += 1) {
+        const y = PAD + i * (PHOTO_H + GAP);
+        roundRectPath(ctx, PAD, y, PHOTO_W, PHOTO_H, 14);
+        ctx.strokeStyle = i % 2 === 0 ? '#FFFFFF' : '#FFE3EE';
+        ctx.stroke();
+      }
+      ctx.restore();
     },
     paintStory: (ctx, w, h) => {
-      ctx.fillStyle = '#0F0E0D';
-      ctx.fillRect(0, 0, w, h);
-      blob(ctx, w * 0.5, h * 0.95, 900, [255, 150, 60], 0.22);
-      blob(ctx, w * 0.5, h * 0.05, 700, [255, 255, 255], 0.05);
-      ctx.fillStyle = 'rgba(237,231,220,0.14)';
-      for (let y = 30; y < h - 40; y += 64) {
-        roundRectPath(ctx, 22, y, 26, 38, 7);
-        ctx.fill();
-        roundRectPath(ctx, w - 48, y, 26, 38, 7);
+      drawGingham(ctx, w, h);
+      blob(ctx, w * 0.5, h * 0.5, 760, [255, 255, 255], 0.35);
+    },
+  },
+  {
+    id: 'archive-memory',
+    name: 'Archive Memory',
+    note: 'Hitam arsip + barcode',
+    swatch: 'linear-gradient(135deg,#20201E,#0F0F0E)',
+    ink: '#ECE8DF',
+    muted: 'rgba(236,232,223,0.65)',
+    line: 'rgba(236,232,223,0.22)',
+    accent: '#D9C7A3',
+    storyInk: '#ECE8DF',
+    radius: 4,
+    paint: (ctx, w, h) => {
+      fillLinear(ctx, w, h, [[0, '#1D1D1B'], [1, '#10100F']], 0, 0, 0, h);
+    },
+    paintOverlay: (ctx, w, _h, n) => {
+      ctx.save();
+      ctx.fillStyle = 'rgba(236,232,223,0.75)';
+      ctx.font = `500 10px ${MONO_STACK}`;
+      ctx.textBaseline = 'middle';
+      drawSpaced(ctx, 'ARCHIVE MEMORY • ID 026', PAD, 19, 1.3, 'left');
+      drawBarcode(ctx, w - PAD - 84, 11, 84, 16, 'rgba(236,232,223,0.85)');
+
+      // Kilau bintang tipis di sudut bergantian
+      ctx.fillStyle = '#ECE8DF';
+      for (let i = 0; i < n; i += 1) {
+        const y = PAD + i * (PHOTO_H + GAP);
+        const sx = i % 2 === 0 ? PAD - 12 : w - PAD + 12;
+        sparklePath(ctx, sx, y + 26, 9, 0.2);
         ctx.fill();
       }
+      ctx.restore();
+    },
+    paintStory: (ctx, w, h) => {
+      fillLinear(ctx, w, h, [[0, '#1B1B19'], [1, '#0A0A09']], 0, 0, 0, h);
+      blob(ctx, w * 0.8, h * 0.2, 620, [217, 199, 163], 0.16);
+    },
+  },
+  {
+    id: 'espresso-lace',
+    name: 'Espresso Lace',
+    note: 'Cokelat polkadot + renda',
+    swatch:
+      'radial-gradient(rgba(255,250,244,.8) 1.5px, transparent 1.5px) 0 0/8px 8px, #352320',
+    ink: '#FBF5EE',
+    muted: 'rgba(251,245,238,0.68)',
+    line: 'rgba(251,245,238,0.24)',
+    accent: '#F0B6C2',
+    storyInk: '#FBF5EE',
+    radius: 6,
+    paint: (ctx, w, h) => {
+      fillLinear(ctx, w, h, [[0, '#382521'], [1, '#261816']], 0, 0, 0, h);
+      drawPolkaDots(ctx, w, h, 26, 2.2, 'rgba(251,245,238,0.34)');
+      drawLaceEdges(ctx, w, h, 'rgba(251,245,238,0.85)');
+    },
+    paintOverlay: (ctx, _w, _h, n) => {
+      ctx.save();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#FBF5EE';
+      for (let i = 0; i < n; i += 1) {
+        const y = PAD + i * (PHOTO_H + GAP);
+        roundRectPath(ctx, PAD, y, PHOTO_W, PHOTO_H, 6);
+        ctx.stroke();
+      }
+      ctx.restore();
+    },
+    paintStory: (ctx, w, h) => {
+      fillLinear(ctx, w, h, [[0, '#35221E'], [1, '#1F1311']], 0, 0, 0, h);
+      drawPolkaDots(ctx, w, h, 46, 3.5, 'rgba(251,245,238,0.2)');
+      blob(ctx, w * 0.5, h * 0.5, 760, [240, 182, 194], 0.12);
     },
   },
 ];
@@ -920,16 +1032,32 @@ function drawStrip(ctx: Ctx, s: RenderState, scale: number, showSelection: boole
 
   // 2. Foto (+ film grain halus)
   const radius = s.frameImg ? 0 : theme.radius;
+  const insetX = theme.stampBorder && !s.frameImg ? 12 : 0;
+  const insetY = theme.stampBorder && !s.frameImg ? 9 : 0;
+
   s.images.forEach((img, i) => {
     const x = PAD;
     const y = PAD + i * (PHOTO_H + GAP);
+    if (theme.stampBorder && !s.frameImg) {
+      drawStampFrame(ctx, x - 8, y - 4, PHOTO_W + 16, PHOTO_H + 8, '#FBF8F2');
+    }
+    const px = x + insetX;
+    const py = y + insetY;
+    const pw = PHOTO_W - insetX * 2;
+    const ph = PHOTO_H - insetY * 2;
+
     ctx.save();
-    roundRectPath(ctx, x, y, PHOTO_W, PHOTO_H, radius);
+    roundRectPath(ctx, px, py, pw, ph, radius);
     ctx.clip();
-    ctx.drawImage(img, x, y, PHOTO_W, PHOTO_H);
-    if (s.grain) drawGrain(ctx, x, y, PHOTO_W, PHOTO_H, scale, 0.3);
+    ctx.drawImage(img, px, py, pw, ph);
+    if (s.grain) drawGrain(ctx, px, py, pw, ph, scale, 0.3);
     ctx.restore();
   });
+
+  // 2b. Dekorasi khusus tema (tiket, barcode, border gingham/lace)
+  if (theme.paintOverlay && !s.frameImg) {
+    theme.paintOverlay(ctx, STRIP_W, H, n);
+  }
 
   // 3. Frame PNG kustom (di atas foto, area foto transparan)
   if (s.frameImg) ctx.drawImage(s.frameImg, 0, 0, STRIP_W, H);
@@ -1759,6 +1887,11 @@ export default function PhotostripEditor({ photos, onBack, onNewSession }: Photo
       'cobalt-pop': '#2544EB',
       'aesthetic-grid': '#FBF9F3',
       'cinema-35mm': '#161514',
+      'burgundy-stamp': '#4E1119',
+      'memory-ticket': '#121110',
+      'pastel-gingham': '#FFF0F5',
+      'archive-memory': '#181817',
+      'espresso-lace': '#2E1E1B',
     };
 
     try {
